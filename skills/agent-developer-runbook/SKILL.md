@@ -142,7 +142,9 @@ What this changed, in two lines, and what the steps below establish.
 ```
 
 **IDs.** Steps are `S1`, `S2` and so on, each under a `### S<n> -- <KIND>: <title>` heading. Checks
-are `M1`, `M2` and so on, each in a session's table. IDs are unique within one round, and a result
+are `M1`, `M2` and so on, each in a session's table. A step or check added between two existing ones
+in a later version takes the earlier one's ID plus a lowercase letter (`S6a`), so that the IDs results
+were already recorded under keep their meaning. IDs are unique within one round, and a result
 names the task, its round if it has one, and the ID. `At a Glance` has **one row per ID**, in the
 order of doing, and a test session has no ID or row of its own: its checks have them.
 

@@ -152,7 +152,7 @@ function Get-TableProblem {
     return ''
 }
 
-# The S and M IDs that the Steps section defines.
+# The S and M IDs that the Steps section defines; an ID may end in one letter (S6a).
 function Get-StepsSectionIds {
     param([string[]] $Lines)
     $ids = @{}
@@ -161,8 +161,8 @@ function Get-StepsSectionIds {
         $trimmed = $line.Trim()
         if ($trimmed -match '^##\s') { $inside = ($trimmed -eq '## Steps'); continue }
         if (-not $inside) { continue }
-        if ($trimmed -match '^###\s+(S\d+)\b') { $ids[$Matches[1]] = $true }
-        elseif ($trimmed -match '^\|\s*(M\d+)\s*\|') { $ids[$Matches[1]] = $true }
+        if ($trimmed -match '^###\s+(S\d+[a-z]?)\b') { $ids[$Matches[1]] = $true }
+        elseif ($trimmed -match '^\|\s*(M\d+[a-z]?)\s*\|') { $ids[$Matches[1]] = $true }
     }
     return $ids
 }
