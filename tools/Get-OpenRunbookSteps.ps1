@@ -19,8 +19,14 @@ Every condition that could hide a step is an error, and an error makes the run e
 misnamed runbook, or a misnamed walkthrough beside a runbook or holding a status section; a
 missing, repeated or differently spelled status heading; a malformed table, or table rows
 after the first table of a section; an empty ID, Kind or Where; an unknown state; a duplicate
-ID; or a runbook whose "## At a Glance" table, "## Steps" section and the status table
-disagree on IDs, Kinds or Where values.
+ID; or a runbook whose "## At a Glance" table, steps and status table disagree on IDs,
+Kinds or Where values.
+
+The steps are everything below "## At a Glance". A heading there names the ID it starts
+with ("### S1 -- DEPLOY: ..."), the IDs that are all that follows its kind ("## COMMIT: C1"),
+and the IDs in parentheses, alone, listed or as a range ("### TEST: Android (M1-M3)"). A
+table row names the ID in its first cell. An ID is one or two capital letters and a number;
+it may end in one lowercase letter (S6a) and start with a round letter (A-M1).
 
 Reads only runbooks and walkthroughs, and writes nothing.
 
@@ -152,17 +158,51 @@ function Get-TableProblem {
     return ''
 }
 
-# The S and M IDs that the Steps section defines; an ID may end in one letter (S6a).
-function Get-StepsSectionIds {
+# The IDs that the steps below "## At a Glance" define. A heading defines the ID it starts
+# with ("### S1 -- DEPLOY: ..."), the IDs that are all that follows its kind ("## COMMIT: C1"),
+# and the IDs in parentheses, alone, listed or as a range ("### TEST: Android (M1-M3)"). A
+# table row defines the ID in its first cell. An ID is one or two capital letters and a
+# number; it may end in one lowercase letter (S6a) and start with a round letter (A-M1).
+function Get-StepIds {
     param([string[]] $Lines)
+    $id = '(?:[A-Z]-)?[A-Z]{1,2}\d+[a-z]?'
+    # A range is written with a hyphen or an en dash.
+    $range = '^([A-Z]{1,2})(\d+)\s*[-' + [char]0x2013 + ']\s*([A-Z]{1,2})(\d+)$'
     $ids = @{}
-    $inside = $false
+    $state = 0    # 0 before At a Glance, 1 inside it, 2 below it
     foreach ($line in $Lines) {
         $trimmed = $line.Trim()
-        if ($trimmed -match '^##\s') { $inside = ($trimmed -eq '## Steps'); continue }
-        if (-not $inside) { continue }
-        if ($trimmed -match '^###\s+(S\d+[a-z]?)\b') { $ids[$Matches[1]] = $true }
-        elseif ($trimmed -match '^\|\s*(M\d+[a-z]?)\s*\|') { $ids[$Matches[1]] = $true }
+        if ($state -eq 0) {
+            if ($trimmed -eq $GlanceHeading) { $state = 1 }
+            continue
+        }
+        if ($state -eq 1) {
+            if (-not $trimmed.StartsWith('#')) { continue }
+            $state = 2
+        }
+        if ($trimmed -cmatch "^\|\s*($id)\s*\|") {
+            $ids[$Matches[1]] = $true
+            continue
+        }
+        if ($trimmed -notmatch '^#{2,4}\s') { continue }
+        $found = @()
+        if ($trimmed -cmatch "^#+\s+($id)\b") { $found += $Matches[1] }
+        if ($trimmed -cmatch "^#+\s+[A-Z]+:\s+($id(?:\s*,\s*$id)*)$") { $found += $Matches[1].Split(',') }
+        foreach ($group in [regex]::Matches($trimmed, '\(([^()]*)\)')) {
+            $found += $group.Groups[1].Value.Split(',')
+        }
+        foreach ($item in $found) {
+            $text = $item.Trim()
+            if ($text -cmatch "^$id$") { $ids[$text] = $true }
+            elseif ($text -cmatch $range -and $Matches[1] -ceq $Matches[3]) {
+                $prefix = $Matches[1]
+                $first = [int]$Matches[2]
+                $last = [int]$Matches[4]
+                if ($last -ge $first -and $last - $first -lt 100) {
+                    for ($number = $first; $number -le $last; $number++) { $ids["$prefix$number"] = $true }
+                }
+            }
+        }
     }
     return $ids
 }
@@ -326,15 +366,15 @@ foreach ($dateDir in $dateDirs) {
                         [void]$problems.Add("${name}: $id has a status row but is not in the runbook")
                     }
                 }
-                $stepIds = Get-StepsSectionIds $runbookLines
+                $stepIds = Get-StepIds $runbookLines
                 foreach ($id in $stepIds.Keys) {
                     if (-not $glanceRows.ContainsKey($id)) {
-                        [void]$problems.Add("${runbookName}: $id is in the Steps section but not in At a Glance")
+                        [void]$problems.Add("${runbookName}: $id has a step heading or check row but is not in At a Glance")
                     }
                 }
                 foreach ($id in $glanceRows.Keys) {
                     if (-not $stepIds.ContainsKey($id)) {
-                        [void]$problems.Add("${runbookName}: $id is in At a Glance but not in the Steps section")
+                        [void]$problems.Add("${runbookName}: $id is in At a Glance but has no step heading or check row")
                     }
                 }
             }
